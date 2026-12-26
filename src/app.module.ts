@@ -4,6 +4,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AppController } from './app.controller';
 import configuration from './config/configuration';
 import { AuthModule } from './modules/auth/auth.module';
+import { BannersModule } from './modules/banners/banners.module';
 import { CartModule } from './modules/cart/cart.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { OrdersModule } from './modules/orders/orders.module';
@@ -39,6 +40,7 @@ import { UsersModule } from './modules/users/users.module';
     CartModule,
     OrdersModule,
     SiteSettingsModule,
+    BannersModule,
     SeoModule,
     UploadsModule,
   ],

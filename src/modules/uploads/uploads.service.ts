@@ -149,6 +149,36 @@ export class UploadsService {
     return this.uploadToCloudinary(file);
   }
 
+  async uploadBannerImage(
+    user: AuthenticatedUser,
+    file: UploadedImageFile | undefined,
+  ): Promise<UploadedImageResult> {
+    if (user.role !== Role.ADMIN) {
+      throw new ForbiddenException('Only admins can upload promotional banners');
+    }
+    this.validateImageFile(file);
+    return this.uploadToCloudinary(file, 'aarot/banners');
+  }
+
+  async uploadBannerImages(
+    user: AuthenticatedUser,
+    files: UploadedImageFile[] | undefined,
+  ): Promise<{ items: UploadedImageResult[] }> {
+    if (user.role !== Role.ADMIN) {
+      throw new ForbiddenException('Only admins can upload promotional banners');
+    }
+    if (!files || files.length === 0) {
+      throw new BadRequestException('Please attach at least one banner image file');
+    }
+    for (const file of files) {
+      this.validateImageFile(file);
+    }
+    const items = await Promise.all(
+      files.map((file) => this.uploadToCloudinary(file, 'aarot/banners')),
+    );
+    return { items };
+  }
+
   async uploadProductImages(
     user: AuthenticatedUser,
     files: UploadedImageFile[] | undefined,
@@ -168,11 +198,13 @@ export class UploadsService {
 
   private async uploadToCloudinary(
     file: UploadedImageFile,
+    folderOverride?: string,
   ): Promise<UploadedImageResult> {
     const cloudName = this.configService.get<string>('cloudinary.cloudName')?.trim();
     const apiKey = this.configService.get<string>('cloudinary.apiKey')?.trim();
     const apiSecret = this.configService.get<string>('cloudinary.apiSecret')?.trim();
     const folder =
+      folderOverride ||
       this.configService.get<string>('cloudinary.folder')?.trim() ||
       'aarot/products';
 

@@ -86,6 +86,54 @@ export class UploadsController {
     return this.uploadsService.uploadProductImage(user, file);
   }
 
+  @Post('banner-image')
+  @Roles(Role.ADMIN)
+  @ApiOperation({
+    summary: 'Upload a promotional banner image securely to Cloudinary (Admin only)',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: { file: { type: 'string', format: 'binary' } },
+      required: ['file'],
+    },
+  })
+  @UseInterceptors(FileInterceptor('file', IMAGE_UPLOAD_MULTER_OPTIONS))
+  uploadBannerImage(
+    @CurrentUser() user: AuthenticatedUser,
+    @UploadedFile() file: UploadedImageFile,
+  ) {
+    return this.uploadsService.uploadBannerImage(user, file);
+  }
+
+  @Post('banner-images')
+  @Roles(Role.ADMIN)
+  @ApiOperation({
+    summary:
+      'Upload up to 10 promotional banner images for a campaign to Cloudinary (Admin only)',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        files: {
+          type: 'array',
+          items: { type: 'string', format: 'binary' },
+        },
+      },
+      required: ['files'],
+    },
+  })
+  @UseInterceptors(FilesInterceptor('files', 10, IMAGE_UPLOAD_MULTER_OPTIONS))
+  uploadBannerImages(
+    @CurrentUser() user: AuthenticatedUser,
+    @UploadedFiles() files: UploadedImageFile[],
+  ) {
+    return this.uploadsService.uploadBannerImages(user, files);
+  }
+
   @Post('product-images')
   @ApiOperation({
     summary:
