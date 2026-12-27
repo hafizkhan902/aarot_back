@@ -14,6 +14,8 @@ import { CreateProductDto } from './dto/create-product.dto';
 import { ProductQueryDto } from './dto/product-query.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import {
+  applyAdminMargin,
+  applyMarginToPricingTiers,
   calculateTieredPrice,
   roundMoney,
   validateAndSortPricingTiers,
@@ -30,8 +32,40 @@ function slugify(value: string): string {
 }
 
 const PUBLIC_PRODUCT_PROJECTION =
-  '-seller -sellerSku -costPrice -internalNotes';
-const ADMIN_PRODUCT_SELECT = '+seller +sellerSku +costPrice +internalNotes';
+  '-seller -sellerSku -costPrice -internalNotes +marginType +marginValue';
+const ADMIN_PRODUCT_SELECT =
+  '+seller +sellerSku +costPrice +internalNotes +marginType +marginValue';
+
+function toPublicPricedProduct(doc: ProductDocument | Record<string, unknown>) {
+  const raw = (
+    typeof (doc as ProductDocument).toObject === 'function'
+      ? (doc as ProductDocument).toObject()
+      : doc
+  ) as unknown as Record<string, unknown> & {
+    basePrice: number;
+    pricingTiers?: { minQuantity: number; maxQuantity?: number; unitPrice: number }[];
+    marginType?: 'percent' | 'flat';
+    marginValue?: number;
+  };
+  const marginType = raw.marginType;
+  const marginValue = raw.marginValue;
+  const rest = { ...raw };
+  delete rest.marginType;
+  delete rest.marginValue;
+  delete rest.seller;
+  delete rest.sellerSku;
+  delete rest.costPrice;
+  delete rest.internalNotes;
+  return {
+    ...rest,
+    basePrice: applyAdminMargin(raw.basePrice, marginType, marginValue),
+    pricingTiers: applyMarginToPricingTiers(
+      raw.pricingTiers ?? [],
+      marginType,
+      marginValue,
+    ),
+  };
+}
 
 @Injectable()
 export class ProductsService {
@@ -193,7 +227,7 @@ export class ProductsService {
       : nearbySellerMap
         ? this.productModel
             .find(filter)
-            .select('-sellerSku -costPrice -internalNotes +seller')
+            .select('-sellerSku -costPrice -internalNotes +seller +marginType +marginValue')
         : this.productModel.find(filter).select(PUBLIC_PRODUCT_PROJECTION);
 
     const [rawItems, total] = await Promise.all([
@@ -206,34 +240,32 @@ export class ProductsService {
       this.productModel.countDocuments(filter).exec(),
     ]);
 
-    const items =
-      !includeInternalSellerFields && nearbySellerMap
-        ? rawItems.map((doc) => {
-            const raw = (
-              typeof doc.toObject === 'function' ? doc.toObject() : doc
-            ) as unknown as Record<string, unknown> & {
-              seller?: Types.ObjectId | string | null;
-            };
-            const sellerIdStr = raw.seller ? raw.seller.toString() : '';
-            const sellerInfo = nearbySellerMap?.get(sellerIdStr);
-            const rest = { ...raw };
-            delete rest.seller;
-            return {
-              ...rest,
-              ...(sellerInfo
-                ? {
-                    sellerLocation: {
-                      companyName: sellerInfo.companyName,
-                      area: sellerInfo.area,
-                      city: sellerInfo.city,
-                      country: sellerInfo.country,
-                      distanceKm: sellerInfo.distanceKm,
-                    },
-                  }
-                : {}),
-            };
-          })
-        : rawItems;
+    const items = !includeInternalSellerFields
+      ? rawItems.map((doc) => {
+          const raw = (
+            typeof doc.toObject === 'function' ? doc.toObject() : doc
+          ) as unknown as Record<string, unknown> & {
+            seller?: Types.ObjectId | string | null;
+          };
+          const sellerIdStr = raw.seller ? raw.seller.toString() : '';
+          const sellerInfo = nearbySellerMap?.get(sellerIdStr);
+          const publicItem = toPublicPricedProduct(raw);
+          return {
+            ...publicItem,
+            ...(sellerInfo
+              ? {
+                  sellerLocation: {
+                    companyName: sellerInfo.companyName,
+                    area: sellerInfo.area,
+                    city: sellerInfo.city,
+                    country: sellerInfo.country,
+                    distanceKm: sellerInfo.distanceKm,
+                  },
+                }
+              : {}),
+          };
+        })
+      : rawItems;
 
     return {
       items,
@@ -255,7 +287,7 @@ export class ProductsService {
     if (!product) {
       throw new NotFoundException('Product not found');
     }
-    return product;
+    return toPublicPricedProduct(product) as unknown as ProductDocument;
   }
 
   async findByIdAdmin(id: string): Promise<ProductDocument> {

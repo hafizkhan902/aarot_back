@@ -14,6 +14,8 @@ import { OrderStatus } from '../../common/enums/order-status.enum';
 import { PaymentMethod } from '../../common/enums/payment-method.enum';
 import { Cart, CartDocument } from '../cart/schemas/cart.schema';
 import {
+  applyAdminMargin,
+  applyMarginToPricingTiers,
   calculateTieredPrice,
   roundMoney,
   validateOrderQuantity,
@@ -101,7 +103,7 @@ export class OrdersService {
     const productIds = rawItems.map((i) => i.productId);
     const products = await this.productModel
       .find({ _id: { $in: productIds } })
-      .select('+seller +costPrice')
+      .select('+seller +costPrice +marginType +marginValue')
       .exec();
     const productMap = new Map(products.map((p) => [p._id.toString(), p]));
 
@@ -131,10 +133,25 @@ export class OrdersService {
         );
       }
 
-      const pricing = calculateTieredPrice(
+      const sellerPricing = calculateTieredPrice(
         item.quantity,
         product.basePrice,
         product.pricingTiers,
+      );
+      const sellingBasePrice = applyAdminMargin(
+        product.basePrice,
+        product.marginType,
+        product.marginValue,
+      );
+      const sellingTiers = applyMarginToPricingTiers(
+        product.pricingTiers,
+        product.marginType,
+        product.marginValue,
+      );
+      const pricing = calculateTieredPrice(
+        item.quantity,
+        sellingBasePrice,
+        sellingTiers,
       );
 
       const codAdvancePercent = product.codAdvancePercent ?? 0;
@@ -165,6 +182,9 @@ export class OrdersService {
         appliedTier: pricing.appliedTier,
         seller: product.seller,
         costPrice: product.costPrice,
+        sellerBaseUnitPrice: sellerPricing.baseUnitPrice,
+        sellerAppliedUnitPrice: sellerPricing.unitPrice,
+        sellerLineTotal: sellerPricing.lineTotal,
       });
     }
 

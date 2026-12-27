@@ -6,6 +6,8 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
+  applyAdminMargin,
+  applyMarginToPricingTiers,
   calculateTieredPrice,
   roundMoney,
   validateOrderQuantity,
@@ -157,7 +159,7 @@ export class CartService {
     const productIds = cart.items.map((item) => item.product);
     const products = await this.productModel
       .find({ _id: { $in: productIds } })
-      .select('-seller -sellerSku -costPrice -internalNotes')
+      .select('-seller -sellerSku -costPrice -internalNotes +marginType +marginValue')
       .exec();
 
     const productMap = new Map(
@@ -177,10 +179,21 @@ export class CartService {
           return null;
         }
 
+        const sellingBasePrice = applyAdminMargin(
+          product.basePrice,
+          product.marginType,
+          product.marginValue,
+        );
+        const sellingTiers = applyMarginToPricingTiers(
+          product.pricingTiers,
+          product.marginType,
+          product.marginValue,
+        );
+
         const pricing = calculateTieredPrice(
           item.quantity,
-          product.basePrice,
-          product.pricingTiers,
+          sellingBasePrice,
+          sellingTiers,
         );
 
         const moqValid =
@@ -215,9 +228,9 @@ export class CartService {
             packSize: product.packSize,
             moq: product.moq,
             orderIncrement: product.orderIncrement,
-            basePrice: product.basePrice,
+            basePrice: sellingBasePrice,
             codAdvancePercent,
-            pricingTiers: product.pricingTiers,
+            pricingTiers: sellingTiers,
             stockQuantity: product.stockQuantity,
             images: product.images,
             isActive: product.isActive,

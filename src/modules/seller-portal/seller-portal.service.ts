@@ -89,14 +89,18 @@ export class SellerPortalService {
               _id: { $toString: '$items.product' },
               orderIds: { $addToSet: '$_id' },
               unitsOrdered: { $sum: '$items.quantity' },
-              orderRevenue: { $sum: '$items.lineTotal' },
+              orderRevenue: {
+                $sum: { $ifNull: ['$items.sellerLineTotal', '$items.lineTotal'] },
+              },
             },
           },
         ])
         ?.exec() ?? Promise.resolve([]),
       this.orderModel
         .find(orderMatch)
-        .select('+items.seller +items.costPrice')
+        .select(
+          '+items.seller +items.costPrice +items.sellerBaseUnitPrice +items.sellerAppliedUnitPrice +items.sellerLineTotal',
+        )
         .populate('buyer', 'fullName email companyName phone')
         .sort({ createdAt: -1 })
         .limit(50)
@@ -627,7 +631,9 @@ export class SellerPortalService {
               _id: { $toString: '$items.product' },
               orderIds: { $addToSet: '$_id' },
               unitsOrdered: { $sum: '$items.quantity' },
-              orderRevenue: { $sum: '$items.lineTotal' },
+              orderRevenue: {
+                $sum: { $ifNull: ['$items.sellerLineTotal', '$items.lineTotal'] },
+              },
             },
           },
         ])
@@ -690,19 +696,46 @@ export class SellerPortalService {
       }>;
     };
 
-    const sellerItems = (raw.items ?? []).filter((item) => {
-      if (item.seller) {
-        return item.seller.toString() === sellerId;
-      }
-      return sellerProductIdSet.has(item.product?.toString() ?? '');
-    });
+    const sellerItems = (raw.items ?? [])
+      .filter((item) => {
+        if (item.seller) {
+          return item.seller.toString() === sellerId;
+        }
+        return sellerProductIdSet.has(item.product?.toString() ?? '');
+      })
+      .map((item) => {
+        const itemRecord = item as unknown as Record<string, unknown>;
+        const sellerBase =
+          typeof itemRecord.sellerBaseUnitPrice === 'number'
+            ? itemRecord.sellerBaseUnitPrice
+            : itemRecord.baseUnitPrice;
+        const sellerApplied =
+          typeof itemRecord.sellerAppliedUnitPrice === 'number'
+            ? itemRecord.sellerAppliedUnitPrice
+            : itemRecord.appliedUnitPrice;
+        const sellerLine =
+          typeof itemRecord.sellerLineTotal === 'number'
+            ? itemRecord.sellerLineTotal
+            : item.lineTotal;
+        const cleanItem = { ...itemRecord };
+        delete cleanItem.sellerBaseUnitPrice;
+        delete cleanItem.sellerAppliedUnitPrice;
+        delete cleanItem.sellerLineTotal;
+        return {
+          ...cleanItem,
+          quantity: item.quantity,
+          baseUnitPrice: sellerBase,
+          appliedUnitPrice: sellerApplied,
+          lineTotal: sellerLine,
+        };
+      });
 
     const sellerUnits = sellerItems.reduce(
-      (sum, item) => sum + item.quantity,
+      (sum, item) => sum + Number(item.quantity ?? 0),
       0,
     );
     const sellerSubtotal = roundMoney(
-      sellerItems.reduce((sum, item) => sum + item.lineTotal, 0),
+      sellerItems.reduce((sum, item) => sum + Number(item.lineTotal ?? 0), 0),
     );
 
     return {

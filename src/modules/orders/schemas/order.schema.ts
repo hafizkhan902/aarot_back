@@ -66,6 +66,15 @@ export class OrderItem {
 
   @Prop({ min: 0, select: false })
   costPrice?: number;
+
+  @Prop({ min: 0, select: false })
+  sellerBaseUnitPrice?: number;
+
+  @Prop({ min: 0, select: false })
+  sellerAppliedUnitPrice?: number;
+
+  @Prop({ min: 0, select: false })
+  sellerLineTotal?: number;
 }
 
 export const OrderItemSchema = SchemaFactory.createForClass(OrderItem);

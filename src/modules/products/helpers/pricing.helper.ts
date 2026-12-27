@@ -16,6 +16,45 @@ export interface TieredPriceCalculation {
   appliedTier: PricingTierInput | null;
 }
 
+export type MarginType = 'percent' | 'flat';
+
+export function applyAdminMargin(
+  price: number,
+  marginType?: MarginType | null,
+  marginValue?: number | null,
+): number {
+  const safePrice = Number.isFinite(price) ? price : 0;
+  const safeMargin =
+    typeof marginValue === 'number' && Number.isFinite(marginValue)
+      ? marginValue
+      : 0;
+  if (!marginType || safeMargin <= 0) {
+    return roundMoney(safePrice);
+  }
+  if (marginType === 'percent') {
+    return Math.round(safePrice * (1 + safeMargin / 100));
+  }
+  if (marginType === 'flat') {
+    return Math.round(safePrice + safeMargin);
+  }
+  return roundMoney(safePrice);
+}
+
+export function applyMarginToPricingTiers(
+  tiers: PricingTierInput[] = [],
+  marginType?: MarginType | null,
+  marginValue?: number | null,
+): PricingTierInput[] {
+  if (!tiers || tiers.length === 0) return [];
+  return tiers.map((tier) => ({
+    minQuantity: tier.minQuantity,
+    ...(tier.maxQuantity !== undefined && tier.maxQuantity !== null
+      ? { maxQuantity: tier.maxQuantity }
+      : {}),
+    unitPrice: applyAdminMargin(tier.unitPrice, marginType, marginValue),
+  }));
+}
+
 export function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }

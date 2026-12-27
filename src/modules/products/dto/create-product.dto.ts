@@ -5,6 +5,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsMongoId,
   IsNotEmpty,
@@ -194,6 +195,25 @@ export class CreateProductDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   costPrice?: number;
+
+  @ApiPropertyOptional({
+    enum: ['percent', 'flat'],
+    example: 'percent',
+    description: 'Admin-only margin method: percent (%) or flat (Tk)',
+  })
+  @IsOptional()
+  @IsIn(['percent', 'flat'])
+  marginType?: 'percent' | 'flat';
+
+  @ApiPropertyOptional({
+    example: 10,
+    minimum: 0,
+    description: 'Admin-only margin value (percentage or flat Taka added on top of basePrice and tiers)',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  marginValue?: number;
 
   @ApiPropertyOptional({
     example: 'Supplied in 10kg master cartons from Gazipur warehouse',

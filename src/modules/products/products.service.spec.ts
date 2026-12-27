@@ -90,7 +90,7 @@ describe('ProductsService', () => {
     await service.findByIdPublic('65f1a2b3c4d5e6f7a8b9c0d1');
     const queryChain = mockProductModel.findOne.mock.results[0].value;
     expect(queryChain.select).toHaveBeenCalledWith(
-      '-seller -sellerSku -costPrice -internalNotes',
+      '-seller -sellerSku -costPrice -internalNotes +marginType +marginValue',
     );
   });
 
@@ -98,7 +98,7 @@ describe('ProductsService', () => {
     await service.findByIdAdmin('65f1a2b3c4d5e6f7a8b9c0d1');
     const queryChain = mockProductModel.findById.mock.results[0].value;
     expect(queryChain.select).toHaveBeenCalledWith(
-      '+seller +sellerSku +costPrice +internalNotes',
+      '+seller +sellerSku +costPrice +internalNotes +marginType +marginValue',
     );
     expect(queryChain.populate).toHaveBeenCalledWith('seller');
   });

@@ -90,6 +90,12 @@ export class Product {
   @Prop({ min: 0, select: false })
   costPrice?: number;
 
+  @Prop({ type: String, enum: ['percent', 'flat'], select: false })
+  marginType?: 'percent' | 'flat';
+
+  @Prop({ min: 0, default: 0, select: false })
+  marginValue?: number;
+
   @Prop({ trim: true, select: false })
   internalNotes?: string;
 }
